@@ -1,0 +1,33 @@
+{
+  "dependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "cytoscape": "^3.35.1",
+    "electron": "^42.11.18",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2"
+  },
+  "name": "file-relations",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "build": "node build.cjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/catalog.cjs",
+    "test:ui": "node tests/fresh.cjs",
+    "test:portable": "node tests/roundtrip.cjs",
+    "check": "npm run typecheck && npm run build && npm test",
+    "prestart": "npm run build",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
