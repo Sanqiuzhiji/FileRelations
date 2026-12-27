@@ -348,6 +348,15 @@ function App() {
   const root = model?.paths.get("")!,
     current = model?.byId.get(sel) || root;
   const folder = model?.byId.get(dir)?.live ? model.byId.get(dir)! : root;
+  useEffect(() => {
+    const status = error
+      ? "打开遇到问题"
+      : busy
+        ? model ? "正在更新…" : "正在读取文件夹…"
+        : model ? `${model.live.length - 1} 个项目 · ${model.edges.length} 条关系` : "文件关系";
+    document.title = "枝联 · " + status;
+  }, [busy, error, model]);
+
   async function run(fn: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true;

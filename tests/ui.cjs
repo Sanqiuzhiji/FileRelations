@@ -220,6 +220,14 @@ module.exports = async (win, app, data) => {
         'document.querySelectorAll(".note").length===2 && document.querySelector(".notes").innerText.includes("第二条已编辑")',
       );
       log("PASS persisted after Electron restart");
+      const loaded = new Promise((resolve) => page.once("did-finish-load", resolve));
+      page.forcefullyCrashRenderer();
+      await loaded;
+      await wait('document.querySelector(".summary")?.innerText.includes("2 条关系")');
+      assert(win.isVisible());
+      log("PASS automatic recovery after renderer exit");
+      win.hide();
+      assert(!win.isVisible());
       const { spawn } = require("node:child_process");
       const child = spawn(
         process.execPath,
@@ -238,6 +246,8 @@ module.exports = async (win, app, data) => {
       await wait(
         'document.querySelector(".summary").innerText.includes("2 条关系")',
       );
+      assert(win.isVisible());
+      log("PASS second launch revealed hidden window");
       log("PASS running instance opened subfolder in existing root");
     }
     app.exit(0);

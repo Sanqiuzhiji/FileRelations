@@ -31,7 +31,9 @@ function requestedFolder(args) {
   const arg = args
     .find((a) => a.startsWith("--open-folder="))
     ?.slice("--open-folder=".length);
-  return arg && path.isAbsolute(arg) ? path.normalize(arg) : null;
+  // Explorer may quote the drive root separately from the trailing dot.
+  const folder = arg?.replace(/^"([a-z]:\\+)"(?:\\\.)?$/i, "$1").replace(/^([a-z]:)"\\\.$/i,"$1\\");
+  return folder && path.isAbsolute(folder) ? path.normalize(folder) : null;
 }
 let requested = requestedFolder(process.argv);
 if (!app.requestSingleInstanceLock({ folder: requested })) app.quit();
@@ -43,6 +45,25 @@ else {
     active,
     serial = 0;
   const pending = new Map();
+  let quitting = false;
+  let recovered = false;
+  function revealWindow() {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    if (!win.isVisible()) win.show();
+    win.focus();
+  }
+  function startupError(reason) {
+    if (quitting || win?.isDestroyed()) return;
+    console.error(reason);
+    dialog.showErrorBox("枝联启动失败", "无法加载界面。请关闭后重新启动枝联。\n" + reason.message);
+    app.quit();
+  }
+  function loadWindow() {
+    win.loadFile("index.html").catch((err) => {
+      if (err.code !== "ERR_ABORTED") startupError(err);
+    });
+  }
   function invoke(action, ...args) {
     return new Promise((resolve, reject) => {
       if (!worker) return reject(Error("索引服务已停止，请重新启动"));
@@ -137,15 +158,15 @@ else {
 
     if (dir && path.isAbsolute(dir)) {
       requested = dir;
-      win?.webContents.send("folderRequested");
+      if (win && !win.isDestroyed() && !win.webContents.isLoadingMainFrame()) {
+        win.webContents.send("folderRequested");
+      }
     }
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
+    revealWindow();
   });
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", () => {
+    quitting = true;
     watcher?.close();
     clearTimeout(timer);
     worker?.kill();
@@ -257,7 +278,7 @@ else {
       height: 860,
       minWidth: 1080,
       minHeight: 680,
-      show: false,
+      show: true,
       backgroundColor: "#f8fafb",
       autoHideMenuBar: true,
       title: "枝联 · 文件关系",
@@ -271,12 +292,24 @@ else {
     });
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
-    win.once("ready-to-show", () => {
-      win.show();
+    win.webContents.on("render-process-gone", (_, info) => {
+      if (quitting || win.isDestroyed() || info.reason === "clean-exit") return;
+      if (recovered) {
+        startupError(new Error("界面进程再次退出：" + info.reason));
+        return;
+      }
+      recovered = true;
+      watcher?.close();
+      clearTimeout(timer);
+      setImmediate(() => {
+        if (quitting || win.isDestroyed()) return;
+        revealWindow();
+        loadWindow();
+      });
     });
     if (testing && process.argv.includes("--volume-ui"))
       require("./tests/volume-ui.cjs")(win, app, data);
     else if (testing) require("./tests/ui.cjs")(win, app, data);
-    win.loadFile("index.html");
-  });
+    loadWindow();
+  }).catch(startupError);
 }
