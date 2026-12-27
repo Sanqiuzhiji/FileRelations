@@ -67,7 +67,7 @@ module.exports = async (win, app, data) => {
       await click('.trail button[title="上一级"]');
       await wait('document.querySelector("#save").disabled');
       await click('.drill[title="进入 资料"]');
-      await wait('document.querySelector(".choice").innerText==="B.txt"')
+      await wait('document.querySelector(".choice").innerText==="B.txt"');
       await click(".choice .pick");
       await wait(
         'document.querySelector(".picked b")?.innerText.endsWith("B.txt")',
@@ -146,14 +146,92 @@ module.exports = async (win, app, data) => {
         wait(
           'document.querySelector(".counts")?.innerText===' + JSON.stringify(s),
         );
-      await counts("2 个节点 · 1 条关系");
+      await counts("3 个节点 · 1 条关系");
+      const labelCheck = await exec(
+        '(()=>{const cy=document.querySelector("#network")._cyreg.cy; const n=cy.nodes()[0], old=n.data("label"); n.data("label","Example_Long_Name_".repeat(6) + ".pdf"); const box=n.boundingBox({includeNodes:true,includeLabels:true,includeOverlays:false}); const width=n.width(); n.data("label",old); return [box.w,width]})()',
+      );
+      assert(labelCheck[0] <= labelCheck[1] + 5, "长文件名超出节点框");
+      const selectSpeed = async (value) =>
+        exec(
+          '(()=>{const el=document.querySelector(".wheel-setting select");el.value=' +
+            JSON.stringify(value) +
+            ';el.dispatchEvent(new Event("change",{bubbles:true}))})()',
+        );
+      const wheelZoom = async (value) => {
+        await selectSpeed(value);
+        await exec('void document.querySelector("#network")._cyreg.cy.zoom(1)');
+        await exec(
+          '(()=>{const el=document.querySelector("#network");const rect=el.getBoundingClientRect();el.dispatchEvent(new WheelEvent("wheel",{deltaY:-100,clientX:rect.left+100,clientY:rect.top+100,bubbles:true,cancelable:true}))})()',
+        );
+        return exec('document.querySelector("#network")._cyreg.cy.zoom()');
+      };
+      const slowZoom = await wheelZoom("0.2");
+      const fastZoom = await wheelZoom("1.2");
+      assert(slowZoom > 1 && fastZoom > slowZoom, "滚轮速度应影响缩放");
+      await click('button[title="100%"]');
+      log("PASS long filename bounded and adjustable wheel zoom");
+      const zoomBefore = await exec(
+        'document.querySelector("#network")._cyreg.cy.zoom()',
+      );
+      assert.equal(zoomBefore, 1);
+      const graphPositions = await exec(
+        '(()=>{const cy=document.querySelector("#network")._cyreg.cy;const e=cy.edges()[0];return [e.source().position().x,e.target().position().x]})()',
+      );
+      assert(graphPositions[0] < graphPositions[1], "箭头应从左向右");
+      await exec(
+        'document.querySelector(".level-divider").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}))',
+      );
+      await wait('document.querySelector(".level-surface").clientHeight>=430');
+      assert.equal(
+        await exec('document.querySelector("#network")._cyreg.cy.zoom()'),
+        zoomBefore,
+      );
+      await exec(
+        'document.querySelector(".level-divider").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))',
+      );
+      await wait('!document.querySelector(".level-grid")');
+      await exec(
+        'document.querySelector(".level-divider").dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))',
+      );
+      await wait('document.querySelector(".level-grid")');
+      await click('button[title="放大"]');
+      assert(
+        (await exec('document.querySelector("#network")._cyreg.cy.zoom()')) > 1,
+      );
+      await click('button[title="100%"]');
+      assert.equal(
+        await exec('document.querySelector("#network")._cyreg.cy.zoom()'),
+        1,
+      );
+      log("PASS horizontal layout, resizable divider, collapse and zoom");
+      const graphNode = (name, event) =>
+        exec(
+          '(()=>{const cy=document.querySelector("#network")._cyreg.cy;const n=cy.nodes().filter(n=>n.data("label").includes(' +
+            JSON.stringify(name) +
+            '));if(n.length!==1)throw Error("node missing");n.emit(' +
+            JSON.stringify(event) +
+            ")})()",
+        );
+      await graphNode("资料", "tap");
+      await wait('document.querySelector(".info h3").innerText==="资料"');
+      await counts("3 个节点 · 1 条关系");
+      await graphNode("资料", "dbltap");
+      await counts("1 个节点 · 0 条关系");
+      await click(".level-card");
+      await wait(
+        'document.querySelector(".level-card .cross-count")?.innerText==="跨层 1"',
+      );
+      await wait('document.querySelector(".info h3").innerText==="B.txt"');
+      await click('.branch[title="示例"]');
+      await counts("3 个节点 · 1 条关系");
+      await wait('document.querySelector(".info h3").innerText==="资料"');
       await click("#global");
       await counts("4 个节点 · 2 条关系");
       await exec(
         '(()=>{const el=document.querySelector("#relationType");el.selectedIndex=2;el.dispatchEvent(new Event("change",{bubbles:true}))})()',
       );
       await counts("2 个节点 · 1 条关系");
-      await wait('document.querySelectorAll(".relation").length===0');
+      await wait('document.querySelectorAll(".relation").length===1');
       await exec(
         '(()=>{const el=document.querySelector("#relationType");el.selectedIndex=0;el.dispatchEvent(new Event("change",{bubbles:true}))})()',
       );
@@ -163,33 +241,18 @@ module.exports = async (win, app, data) => {
         path.join(data, "all.png"),
         (await page.capturePage()).toPNG(),
       );
+      await click('.branch[title="资料"]');
+      await click("#setScope");
+      await counts("0 个节点 · 0 条关系");
       await click("#local");
-      await counts("2 个节点 · 1 条关系");
-      await new Promise((r) => setTimeout(r, 450));
-      log("PASS disconnected global graph, type filter, local graph");
-      const bounds = await exec(
-        '(()=>{const b=document.querySelector("#network").getBoundingClientRect();return [b.left,b.top,b.width,b.height]})()',
-      );
-      const [left, top, width, height] = bounds;
-      const pos = {
-        x: Math.round(left + width / 2 + 141),
-        y: Math.round(top + height / 2),
-      };
-      page.sendInputEvent({ type: "mouseMove", ...pos });
-      page.sendInputEvent({
-        type: "mouseDown",
-        button: "left",
-        clickCount: 1,
-        ...pos,
-      });
-      page.sendInputEvent({
-        type: "mouseUp",
-        button: "left",
-        clickCount: 1,
-        ...pos,
-      });
-      await wait('document.querySelector(".info h3").innerText==="B.txt"');
+      await counts("1 个节点 · 0 条关系");
+      await click('.branch[title="示例"]');
+      await counts("3 个节点 · 1 条关系");
+      log("PASS folder-level graph, unlinked nodes and scoped global graph");
       await click("#listTab");
+      await click(".list .row:last-child");
+      await click(".relation button");
+      await wait('document.querySelector(".info h3").innerText==="B.txt"');
       await wait(
         'document.querySelector(".list .active")?.innerText.includes("B.txt")',
       );
@@ -203,6 +266,66 @@ module.exports = async (win, app, data) => {
         'document.querySelector(".info h3").innerText==="改名.txt" && document.querySelector(".relation")',
       );
       log("PASS live folder and file move and rename");
+      for (let i = 0; i < 70; i++)
+        fs.writeFileSync(
+          f("报告/新资料/样例" + String(i).padStart(2, "0") + ".txt"),
+          "x",
+        );
+      fs.mkdirSync(f("报告/新资料/子目录"));
+      await click("#graphTab");
+      await click('.branch[title="报告"] .caret');
+      await click('.branch[title$="新资料"]');
+      await wait('document.querySelectorAll(".level-card").length===71');
+      const cardDimensions = await exec(
+        '(()=>{const cards=[...document.querySelectorAll(".level-card")];const texts=cards.slice(0,2).map(c=>c.querySelector(".level-name"));texts[0].textContent="A_Very_Long_Filename_".repeat(20)+".pdf";texts[1].textContent="这是一个特别长的中文文件名称".repeat(20)+".pdf";return cards.slice(0,2).map(c=>({height:c.getBoundingClientRect().height,content:c.querySelector(".level-name").getBoundingClientRect().height}))})()',
+      );
+      assert(
+        cardDimensions.every((c) => c.height === 72 && c.content <= 42),
+        "长文件名不应撑高卡片",
+      );
+
+      await exec('document.querySelector(".level-scroll").scrollTop=99999');
+      await new Promise((r) => setTimeout(r, 200));
+      const oldScroll = await exec(
+        'document.querySelector(".level-scroll").scrollTop',
+      );
+      assert(oldScroll > 0);
+      await click(".level-card:last-child");
+      await click('.branch[title$="子目录"]');
+      await click('.branch[title$="新资料"]');
+      await wait(
+        'document.querySelector(".info h3")?.innerText==="样例69.txt"',
+      );
+      await wait('document.querySelector(".level-scroll").scrollTop>0');
+      assert(
+        Math.abs(
+          (await exec('document.querySelector(".level-scroll").scrollTop')) -
+            oldScroll,
+        ) < 10,
+      );
+      // 在浏览器派发下一次 scroll 事件之前离开目录。
+      const quickScroll = await exec(
+        `(() => {
+          const grid = document.querySelector(".level-scroll");
+          grid.scrollTop = Math.floor(grid.scrollTop / 2);
+          const top = grid.scrollTop;
+          document.querySelector('.branch[title$="子目录"]').click();
+          return top;
+        })()`,
+      );
+      await counts("0 个节点 · 0 条关系");
+      await click('.branch[title$="新资料"]');
+      await counts("71 个节点 · 0 条关系");
+      assert.equal(
+        await exec('document.querySelector(".level-scroll").scrollTop'),
+        quickScroll,
+        "快速切换目录时应保存最新滚动位置",
+      );
+      log("PASS folder selection and scroll position restored");
+      await click("#listTab");
+      await click('.branch[title="报告"]');
+      await click('.row[title$="改名.txt"]');
+
       await page
         .capturePage()
         .then((img) =>
@@ -219,11 +342,21 @@ module.exports = async (win, app, data) => {
       await wait(
         'document.querySelectorAll(".note").length===2 && document.querySelector(".notes").innerText.includes("第二条已编辑")',
       );
+      await click("#graphTab");
+      await click("#global");
+      await wait(
+        'document.querySelector(".wheel-setting select")?.value==="1.2"',
+      );
+      await click("#listTab");
       log("PASS persisted after Electron restart");
-      const loaded = new Promise((resolve) => page.once("did-finish-load", resolve));
+      const loaded = new Promise((resolve) =>
+        page.once("did-finish-load", resolve),
+      );
       page.forcefullyCrashRenderer();
       await loaded;
-      await wait('document.querySelector(".summary")?.innerText.includes("2 条关系")');
+      await wait(
+        'document.querySelector(".summary")?.innerText.includes("2 条关系")',
+      );
       assert(win.isVisible());
       log("PASS automatic recovery after renderer exit");
       win.hide();

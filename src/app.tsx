@@ -319,6 +319,7 @@ function App() {
   const [sel, select] = state(0),
     [dir, nav] = state(0),
     [focus, center] = state(0);
+  const [scope, setScope] = state(0);
   const [global, overview] = state(false),
     [kind, restrict] = state(0),
     [notes, showNotes] = state(false);
@@ -334,6 +335,8 @@ function App() {
     [reverse, flip] = state(false);
   const [del, confirm] = state<Edge | null>(null),
     [offline, setOffline] = state(false);
+  const positions = useRef(new Map<number, number>());
+  const selections = useRef(new Map<number, number>());
   const pendingFolder = useRef(false);
   const lock = useRef(false),
     again = useRef(false);
@@ -352,8 +355,12 @@ function App() {
     const status = error
       ? "打开遇到问题"
       : busy
-        ? model ? "正在更新…" : "正在读取文件夹…"
-        : model ? `${model.live.length - 1} 个项目 · ${model.edges.length} 条关系` : "文件关系";
+        ? model
+          ? "正在更新…"
+          : "正在读取文件夹…"
+        : model
+          ? `${model.live.length - 1} 个项目 · ${model.edges.length} 条关系`
+          : "文件关系";
     document.title = "枝联 · " + status;
   }, [busy, error, model]);
 
@@ -413,6 +420,9 @@ function App() {
       if (!d) return;
       const r = d.nodes.find((n) => !n.rel && n.live)!.id;
       set(d);
+      setScope(r);
+      positions.current.clear();
+      selections.current.clear();
       const start = d.location || r;
       select(start);
       nav(start);
@@ -459,11 +469,25 @@ function App() {
   }, []);
   function locate(id: number, into = false, recenter = true) {
     const n = model!.byId.get(id)!;
-    select(id);
-    if (recenter) center(id);
-    search("");
-    if (!n.live) return;
+    if (!n.live) {
+      select(id);
+      return;
+    }
     const dest = into && n.dir ? n : model!.paths.get(n.parent)!;
+    if (dest.id !== folder.id) {
+      selections.current.set(folder.id, sel);
+      // 离开目录时，最后一次滚动事件可能还没送达。
+      const scroller = document.querySelector(".level-scroll");
+      if (scroller) positions.current.set(folder.id, scroller.scrollTop);
+    }
+    const restored =
+      into && dest.id !== folder.id
+        ? selections.current.get(dest.id)
+        : undefined;
+    const chosen = restored && model!.byId.get(restored)?.live ? restored : id;
+    select(chosen);
+    if (recenter) center(chosen);
+    search("");
     nav(dest.id);
     const chain = new Set(expanded);
     for (
@@ -742,7 +766,7 @@ function App() {
                           center(current.id);
                         }}
                       >
-                        局部
+                        当前层
                       </button>
                       <button
                         id="global"
@@ -753,12 +777,25 @@ function App() {
                       </button>
                     </div>
                     <strong
-                      title={global ? model.folder : model.byId.get(focus)?.rel}
+                      title={
+                        global
+                          ? model.byId.get(scope)?.rel || model.folder
+                          : folder.rel || model.folder
+                      }
                     >
                       {global
-                        ? root.name
-                        : model.byId.get(focus)?.name || current.name}
+                        ? "范围：" + (model.byId.get(scope)?.name || root.name)
+                        : folder.name}
                     </strong>
+                    {global && (
+                      <button
+                        id="setScope"
+                        title="先在左侧目录树选择文件夹，再点击这里"
+                        onClick={() => setScope(folder.id)}
+                      >
+                        以当前文件夹为范围
+                      </button>
+                    )}
                     <select
                       aria-label="筛选关系类型"
                       id="relationType"
@@ -777,14 +814,23 @@ function App() {
                   </div>
                   <Graph
                     model={model}
-                    focus={model.byId.has(focus) ? focus : current.id}
+                    positions={positions}
+                    folder={folder.id}
+                    scope={scope || root.id}
                     global={global}
                     kind={selectedKind}
                     selected={current.id}
-                    pick={(id) => locate(id, false, false)}
+                    pick={(id) => {
+                      select(id);
+                      center(id);
+                    }}
                     enter={(id) => {
-                      overview(false);
-                      locate(id);
+                      const n = model.byId.get(id);
+                      if (!n?.live) return;
+                      if (n.dir) {
+                        overview(false);
+                        locate(id, true);
+                      } else show(n);
                     }}
                   />
                 </>

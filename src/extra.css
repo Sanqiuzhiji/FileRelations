@@ -281,3 +281,133 @@ article .heading .selected {
 .relationForm .actions {
   margin-top: 12px;
 }
+
+.level-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 22px 30px;
+  background: #f8faf9;
+}
+.level-heading {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  color: #627780;
+}
+.level-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+.level-card {
+  background: white;
+  border: 1px solid #dce8e4;
+  height: 72px;
+  min-height: 72px;
+  overflow: hidden;
+  padding: 12px;
+  text-align: left;
+  white-space: normal;
+  align-items: flex-start;
+}
+.level-card.selected {
+  background: #e1f3ec;
+  border-color: #16836c;
+}
+.level-icon {
+  font-size: 21px;
+  line-height: 1.4;
+}
+.level-name {
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.cross-count {
+  font-size: 11px;
+  flex: none;
+  color: #14705c;
+  white-space: nowrap;
+}
+.graph-surface {
+  position: relative;
+  background:
+    radial-gradient(#d7e4df 0.9px, transparent 1px) 0 0/18px 18px,
+    #f8faf9;
+}
+.level-surface {
+  height: 360px;
+  border: 1px solid #dce8e4;
+  border-radius: 10px;
+  margin-bottom: 20px;
+}
+.global-surface {
+  position: absolute;
+  inset: 0;
+}
+.graph-surface small {
+  position: absolute;
+  left: 18px;
+  bottom: 12px;
+  pointer-events: none;
+  background: #f8faf9;
+}
+
+.level-counts.counts {
+  position: static;
+  display: inline-block;
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+.level-divider {
+  height: 22px;
+  margin: -12px 0 4px;
+  cursor: row-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.level-divider:hover {
+  background: #e3f2ed;
+}
+.level-divider span {
+  width: 46px;
+  height: 4px;
+  border-radius: 4px;
+  background: #94b6ab;
+}
+.level-divider:focus-visible {
+  outline: 2px solid #16836c;
+}
+.zoom button {
+  font-size: 12px;
+}
+.level-surface {
+  margin-bottom: 12px;
+}
+
+.wheel-setting {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: #536a70;
+  border-right: 1px solid #e3e9eb;
+}
+.wheel-setting select {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  outline-color: #20a482;
+}
